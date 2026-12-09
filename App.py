@@ -1,13 +1,9 @@
 
-import streamlit as st
-import tensorflow as tf
-from PIL import Image
-import importlib.util
+
 import os
 import requests
-
-from AgenteTomatoGo import AgenteTomatoGo
-
+import streamlit as st
+from PIL import Image
 
 st.set_page_config(
     page_title="TomatoGo",
@@ -17,81 +13,49 @@ st.set_page_config(
 st.title("🍅 TomatoGo")
 st.write("Asistente virtual para productos por encargo")
 
+API_URL = os.getenv("TOMATOGO_API_URL", "").rstrip("/")
 
-@st.cache_resource
-def cargar_componentes():
-    carpeta = "."
 
-    def cargar_modulo(nombre, archivo):
-        ruta = f"{carpeta}/{archivo}"
-        especificacion = importlib.util.spec_from_file_location(
-            nombre, ruta
+st.header("Pregunta a Tomatobot")
+
+pregunta = st.text_input(
+    "Escribe tu pregunta sobre pedidos, pagos o envíos"
+)
+
+if st.button("Consultar"):
+    if not pregunta.strip():
+        st.warning("Escribe una pregunta primero.")
+    elif not API_URL:
+        st.error(
+            "La API de TomatoGo no está configurada. "
+            "Configura TOMATOGO_API_URL en Streamlit Cloud."
         )
-
-        if especificacion is None or especificacion.loader is None:
-            raise ImportError(f"No se pudo cargar {archivo}")
-
-        modulo = importlib.util.module_from_spec(especificacion)
-        especificacion.loader.exec_module(modulo)
-        return modulo
-
-    mod_intenciones = cargar_modulo(
-        "Intenciones", "Intenciones.py"
-    )
-
-    mod_procesador = cargar_modulo(
-        "ProcesadorTexto", "ProcesadorTexto.py"
-    )
-
-    mod_identificador = cargar_modulo(
-        "IdentificadorIntenciones",
-        "IdentificarIntenciones.py"
-    )
-
-    procesador = mod_procesador.ProcesadorTexto()
-
-    identificador = mod_identificador.IdentificarIntenciones(
-        mod_intenciones.intenciones,
-        procesador
-    )
-
-    modelo = tf.keras.models.load_model(
-        "modelo_tomatogo.keras"
-    )
-
-    agente = AgenteTomatoGo(
-        identificador,
-        modelo,
-        ["álbumes", "peluches", "photocards"]
-    )
-
-    return agente
-
-
-try:
-    agente = cargar_componentes()
-
-    st.header("Pregunta a Tomatobot")
-
-    pregunta = st.text_input(
-        "Escribe tu pregunta sobre pedidos, pagos o envíos"
-    )
-
-    if st.button("Consultar"):
-        if pregunta.strip():
-            resultado = agente.procesar_consulta(pregunta)
+    else:
+        try:
+            respuesta = requests.post(
+                f"{API_URL}/chat",
+                json={"mensaje": pregunta},
+                timeout=30
+            )
+            respuesta.raise_for_status()
+            resultado = respuesta.json()
             st.write(resultado["respuesta"])
-        else:
-            st.warning("Escribe una pregunta primero.")
+        except requests.RequestException as error:
+            st.error(
+                "No se pudo conectar con la API de TomatoGo. "
+                "Verifica que Flask y Cloudflare sigan activos."
+            )
 
-    st.header("Clasificador de productos")
 
-    archivo = st.file_uploader(
-        "Sube una imagen de un producto",
-        type=["jpg", "jpeg", "png", "webp"]
-    )
+st.header("Clasificador de productos")
 
-    if archivo is not None:
+archivo = st.file_uploader(
+    "Sube una imagen de un producto",
+    type=["jpg", "jpeg", "png", "webp"]
+)
+
+if archivo is not None:
+    try:
         imagen = Image.open(archivo).convert("RGB")
 
         st.image(
@@ -101,49 +65,42 @@ try:
         )
 
         if st.button("Clasificar imagen"):
-            resultado = agente.clasificar_imagen(imagen)
+            if not API_URL:
+                st.error(
+                    "La API de TomatoGo no está configurada."
+                )
+            else:
+                archivo.seek(0)
 
-            st.success(
-                f"Categoría: {resultado['categoria']}"
-            )
+                respuesta = requests.post(
+                    f"{API_URL}/classify",
+                    files={
+                        "imagen": (
+                            archivo.name,
+                            archivo.getvalue(),
+                            archivo.type or "application/octet-stream"
+                        )
+                    },
+                    timeout=60
+                )
 
-            st.write(
-                f"Confianza del modelo: "
-                f"{resultado['confianza']:.1%}"
-            )
+                respuesta.raise_for_status()
+                resultado = respuesta.json()
 
-except Exception as error:
-    st.error(
-        "No se pudieron cargar los componentes. "
-        f"Verifica los archivos del proyecto. Detalle: {error}"
-    )
+                st.success(
+                    f"Categoría: {resultado['categoria']}"
+                )
+                st.write(
+                    "Confianza del modelo: "
+                    f"{resultado['confianza']:.1%}"
+                )
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    except requests.RequestException:
+        st.error(
+            "No se pudo conectar con la API de TomatoGo. "
+            "Comprueba que el servidor siga activo."
+        )
+    except Exception as error:
+        st.error(
+            f"No se pudo procesar la imagen: {error}"
+        )
