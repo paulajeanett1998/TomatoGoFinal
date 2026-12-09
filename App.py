@@ -3,6 +3,8 @@ import streamlit as st
 import tensorflow as tf
 from PIL import Image
 import importlib.util
+import os
+import requests
 
 from AgenteTomatoGo import AgenteTomatoGo
 
