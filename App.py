@@ -13,7 +13,10 @@ st.set_page_config(
 st.title("🍅 TomatoGo")
 st.write("Asistente virtual para productos por encargo")
 
-API_URL = os.getenv("TOMATOGO_API_URL", "").rstrip("/")
+API_URL = st.secrets.get(
+    "TOMATOGO_API_URL",
+    os.getenv("TOMATOGO_API_URL", "")
+).rstrip("/")
 
 
 st.header("Pregunta a Tomatobot")
