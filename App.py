@@ -54,7 +54,7 @@ def cargar_componentes():
     )
 
     modelo = tf.keras.models.load_model(
-        "Modelo-tomatogo.keras"
+        "modelo-tomatogo.keras"
     )
 
     agente = AgenteTomatoGo(
