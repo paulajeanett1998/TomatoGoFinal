@@ -102,7 +102,7 @@ try:
             resultado = agente.clasificar_imagen(imagen)
 
             st.success(
-                f"Categoría: {resultado['categoría']}"
+                f"Categoría: {resultado['categoria']}"
             )
 
             st.write(
